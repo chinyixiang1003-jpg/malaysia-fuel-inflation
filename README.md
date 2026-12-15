@@ -6,7 +6,7 @@ An end-to-end data project on open data from [data.gov.my](https://data.gov.my):
 
 **Short answer.** The RON95 price for citizens stayed fixed (RM1.99), and my reading is that this kept most of the shock out of consumer prices. Transport prices still rose, and the model predicted that rise well. It over-predicted the headline index, and fuel prices did not improve any inflation forecast.
 
-The finished page is [`docs/index.html`](docs/index.html). It is one self-contained file with no server and no dependencies: open it in a browser.
+The finished page is live at [chinyixiang1003-jpg.github.io/malaysia-fuel-inflation](https://chinyixiang1003-jpg.github.io/malaysia-fuel-inflation/). It is one self-contained file, [`docs/index.html`](docs/index.html), with no server and no dependencies, so you can also download it and open it in a browser.
 
 ## Results
 
