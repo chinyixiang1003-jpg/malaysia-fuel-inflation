@@ -1,0 +1,7 @@
+# The downloaded and cleaned tables come from data.gov.my and are recreated by steps 1 and 2.
+# Check each dataset's terms before redistributing them.
+data/raw/*.csv
+data/clean/*.csv
+
+__pycache__/
+*.pyc

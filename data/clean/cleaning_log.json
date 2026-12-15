@@ -1,0 +1,78 @@
+{
+  "issues": [
+    {
+      "table": "cpi_headline",
+      "issue": "Null index values are structural: divisions 08, 10, 11 and 13 only start in 2003 and division 12 in 2010, so the gaps are not random missingness.",
+      "action": "dropped null rows, no imputation",
+      "rows_affected": 1464
+    },
+    {
+      "table": "cpi_headline",
+      "issue": "Divisions are coded 01 to 13 (plus 'overall') with no names in the extract.",
+      "action": "mapped codes to the standard 13-division names; only 07 = Transport was checked against the data (its inflation jumps with the 2026 fuel shock while divisions 01 and 04 stay flat)",
+      "rows_affected": null
+    },
+    {
+      "table": "cpi_core",
+      "issue": "Division 02 (alcohol & tobacco) is 100% null in the source (consistent with it being outside the core basket).",
+      "action": "dropped; core CPI covers 2018-01 onward only",
+      "rows_affected": 106
+    },
+    {
+      "table": "cpi_state",
+      "issue": "State names mixed 'W.P.' prefixes and the Malay spelling 'Pulau Pinang'.",
+      "action": "standardised to short English names; added 5-region grouping",
+      "rows_affected": 11312
+    },
+    {
+      "table": "cpi_state",
+      "issue": "State CPI base is 2010=100 (2010 mean across states: 100.0); levels are comparable over time within a state, NOT a cross-state price-level ranking.",
+      "action": "all cross-state comparison uses growth rates, never raw index levels",
+      "rows_affected": null
+    },
+    {
+      "table": "fuelprice",
+      "issue": "Price levels and weekly changes are stacked in the same columns, distinguished only by series_type (491 level rows + 490 change rows).",
+      "action": "kept level rows only; recomputed changes and verified against the published change rows",
+      "rows_affected": 490
+    },
+    {
+      "table": "fuelprice",
+      "issue": "RON95 regime change on 2025-09-30: 'ron95' jumps from 2.05 to 2.60 and a separate ron95_budi95 price of 1.99 appears. I read these as a market price and a price for citizens (inferred from the column names). Using 'ron95' alone as the pump price would overstate what citizens pay.",
+      "action": "built ron95_consumer (BUDI95 where available, else ron95) and kept ron95_market separately",
+      "rows_affected": 63
+    },
+    {
+      "table": "fuelprice",
+      "issue": "Irregular sampling: 7 gaps longer than 8 days (mostly 2018-19, when prices appear to have been set monthly).",
+      "action": "aggregated to monthly means before joining with monthly CPI",
+      "rows_affected": 7
+    },
+    {
+      "table": "fuelprice",
+      "issue": "No observations in 2018-09; the RON95 price was identical in the months either side.",
+      "action": "forward-filled one month (limit=1) after asserting the price was identical before and after",
+      "rows_affected": 1
+    },
+    {
+      "table": "hh_income_state",
+      "issue": "Survey years are irregular (22 waves over 1970-2024, gaps of 1-3 years); 11 median values are missing in the source, all for 1970.",
+      "action": "kept as-is; growth reported as annualised CAGR over explicit year spans, never as YoY",
+      "rows_affected": 11
+    }
+  ],
+  "fuel_change_crosscheck_agreement": 1.0,
+  "outputs": {
+    "cpi_core_monthly.csv": 1378,
+    "cpi_national_monthly.csv": 6404,
+    "cpi_state_monthly.csv": 45248,
+    "fuel_monthly.csv": 118,
+    "fuel_weekly.csv": 491,
+    "income_state.csv": 319,
+    "master_monthly.csv": 116
+  },
+  "master_span": [
+    "2017-03-01",
+    "2026-10-01"
+  ]
+}

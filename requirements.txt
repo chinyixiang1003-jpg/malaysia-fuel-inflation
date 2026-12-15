@@ -1,0 +1,7 @@
+# Versions the published results were produced with (Python 3.15, Windows 11).
+# Newer minor versions should work, but exact numbers can move in the last digit.
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+statsmodels==0.15.0

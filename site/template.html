@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Malaysia fuel and inflation</title>
+<meta name="description" content="A data project on Malaysian open data: why a big rise in petrol prices barely moved inflation in 2026. It covers data cleaning, a pass-through regression, a forecasting backtest and real household income by state.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Malaysia fuel and inflation">
+<meta property="og:description" content="A data project on Malaysian open data: why a big rise in petrol prices barely moved inflation in 2026. It covers data cleaning, a pass-through regression, a forecasting backtest and real household income by state.">
+<meta name="claude:search" content="A data analysis case study using Malaysian open data. It walks through cleaning, exploration, a regression on fuel price pass-through, a forecasting backtest and a state comparison of real household income. Scrolling report with nine interactive charts, hover details, table views and light and dark themes. Also known as a data science project write-up.">
+<style>
+/* Plan: a cool-neutral report. Text column 68ch, figures use the full 980px.
+   Blue = headline prices, orange = fuel and transport, aqua = income, grey = context.
+   System sans everywhere, mono for sources and code. */
+:root{
+  color-scheme: light;
+  --bg:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666;
+  --grid:#e7e7e7; --axis:#c2c2c2; --hair:rgba(11,11,11,.10); --wash:rgba(110,120,135,.10);
+  --blue:#257de0; --orange:#f47230; --aqua:#00b894; --ctx:#9aa0a8; --red:#ec4647; --link:#1757ac;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
+    --grid:#303030; --axis:#474747; --hair:rgba(255,255,255,.10); --wash:rgba(160,170,185,.13);
+    --blue:#338ced; --orange:#e76624; --aqua:#00a888; --ctx:#6b7078; --red:#eb6263; --link:#6aabf1;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0b0b0b; --surface:#191919; --ink:#efefef; --ink2:#9c9c9c;
+  --grid:#303030; --axis:#474747; --hair:rgba(255,255,255,.10); --wash:rgba(160,170,185,.13);
+  --blue:#338ced; --orange:#e76624; --aqua:#00a888; --ctx:#6b7078; --red:#eb6263; --link:#6aabf1;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans)}
+a{color:var(--link)}
+:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.wrap{max-width:980px;margin:0 auto;padding:0 20px}
+
+nav.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--hair)}
+nav.top .wrap{display:flex;align-items:center;gap:2px;height:46px;overflow-x:auto;scrollbar-width:none}
+nav.top .wrap::-webkit-scrollbar{display:none}
+nav.top .brand{font-weight:650;font-size:14px;white-space:nowrap;margin-right:10px;color:var(--ink)}
+nav.top a{white-space:nowrap;padding:6px 10px;border-radius:6px;color:var(--ink2);text-decoration:none;font-size:14px}
+nav.top a:hover,nav.top a.on{background:var(--wash);color:var(--ink)}
+
+.hero{background:var(--surface);border-bottom:1px solid var(--hair);padding:52px 0 36px}
+.kicker{font:12px/1.5 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);margin:0 0 14px}
+h1{font-size:clamp(2.2rem,6.4vw,3.8rem);line-height:1.04;letter-spacing:-.028em;font-weight:720;margin:0 0 18px;max-width:18ch;text-wrap:balance}
+.lede{font-size:1.2rem;line-height:1.55;max-width:60ch;margin:0 0 6px}
+.byline{color:var(--ink2);font-size:.95rem;margin:10px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:30px}
+.kpi{background:var(--bg);border:1px solid var(--hair);border-top:3px solid var(--c);border-radius:8px;padding:14px 16px 13px}
+.k-l{font-size:.82rem;color:var(--ink2);line-height:1.35}
+.k-v{font-size:2.5rem;font-weight:660;letter-spacing:-.02em;line-height:1.1;margin:6px 0 3px}
+.k-s{font-size:.82rem;color:var(--ink2);line-height:1.35}
+
+section{padding:56px 0 6px}
+h2{font-size:clamp(1.55rem,3.8vw,2.1rem);line-height:1.15;letter-spacing:-.018em;font-weight:690;margin:0 0 16px;max-width:26ch;text-wrap:balance}
+h3{font-size:1.02rem;line-height:1.3;margin:0 0 6px}
+.prose{max-width:68ch}
+.prose p{margin:0 0 1em}
+.prose ul{margin:0 0 1em;padding-left:1.2em}
+.prose li{margin:0 0 .5em}
+.mono{font-family:var(--mono);font-size:.9em}
+code{font-family:var(--mono);font-size:.88em;background:var(--wash);padding:1px 5px;border-radius:4px}
+
+.finds{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;margin:22px 0 8px}
+.find{background:var(--surface);border:1px solid var(--hair);border-radius:10px;padding:16px 18px}
+.find p{margin:0;font-size:.95rem}
+.find .more{display:inline-block;margin-top:8px;font-size:.88rem}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:26px 0 4px}
+.step{border-left:3px solid var(--axis);padding:2px 0 2px 12px}
+.step h3{margin-bottom:3px}
+.step p{margin:0;font-size:.9rem;color:var(--ink2)}
+.tools{font-size:.9rem;color:var(--ink2);margin-top:16px}
+
+.fig{background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:18px 20px 14px;margin:26px 0}
+.fig figcaption{margin-bottom:6px}
+.fig-n{display:block;font:600 11.5px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2);margin-bottom:2px}
+.fig-t{display:block;font-size:1.06rem;font-weight:660;line-height:1.3}
+.fig-s{display:block;color:var(--ink2);font-size:.92rem;margin-top:2px}
+.fig-body{min-width:0}
+.panel-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin:14px 0 2px}
+.panel-head strong{font-size:.92rem}
+.unit{color:var(--ink2);font-size:.85rem}
+.legend{display:flex;flex-wrap:wrap;gap:3px 16px;font-size:.85rem;color:var(--ink2);margin:6px 0 2px}
+.lg{display:inline-flex;align-items:center;gap:7px}
+.lg-k{display:inline-block;flex:none}
+.lg-k.line{width:16px;height:3px;border-radius:2px;background:var(--c)}
+.lg-k.dot{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.lg-k.rect{width:12px;height:12px;border-radius:2px;background:var(--c)}
+.lg-k.dash{width:16px;height:0;border-top:3px dashed var(--c)}
+.lg-k.diamond{width:9px;height:9px;background:var(--c);transform:rotate(45deg)}
+.src{font:11.5px/1.5 var(--mono);color:var(--ink2);margin:10px 0 0}
+.note{font-size:.88rem;color:var(--ink2);margin:8px 0 0}
+
+svg text{font-family:var(--sans)}
+.tick{fill:var(--ink2);font-size:11px}
+.grid{stroke:var(--grid);stroke-width:1}
+.axis{stroke:var(--axis);stroke-width:1}
+.ln{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.ring{stroke:var(--surface);stroke-width:2}
+.shade{fill:var(--wash)}
+.ax-note{fill:var(--ink2);font-size:11px}
+.cursor{stroke:var(--ink2);stroke-width:1}
+.hit{fill:transparent;cursor:crosshair;touch-action:pan-y;outline:none}
+.hit:focus-visible{stroke:var(--link);stroke-width:2}
+.lbl{fill:var(--ink);font-size:12px}
+.lbl.strong{font-weight:650}
+.lbl2{fill:var(--ink2);font-size:11.5px}
+.lbl,.lbl2{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.grp{fill:var(--ink);font-size:12.5px;font-weight:650}
+.ref{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:6 4}
+.row-hit{fill:transparent;outline:none}
+.row-hit:hover,.row-hit:focus-visible{fill:var(--wash)}
+.whisk{stroke-width:2;stroke-linecap:round}
+
+.tip{position:fixed;z-index:60;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--hair);box-shadow:0 8px 24px rgba(0,0,0,.16);border-radius:8px;padding:8px 11px;font-size:12.5px;min-width:160px;max-width:300px}
+.tip[hidden]{display:none}
+.tip-t{font-weight:650;margin-bottom:3px}
+.tip-r{display:flex;align-items:baseline;gap:8px;line-height:1.65}
+.tip-k{flex:none;width:12px;height:3px;border-radius:2px;align-self:center}
+.tip-v{font-weight:650;min-width:54px;font-variant-numeric:tabular-nums}
+.tip-l{color:var(--ink2)}
+
+.scroll{overflow-x:auto}
+table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:560px;font-size:.88rem}
+.heat th{font-weight:600;color:var(--ink2);font-size:.8rem;padding:5px 4px;text-align:center}
+.heat th.rowh,.heat td.rowh{text-align:left;padding-left:2px;color:var(--ink);font-weight:500;font-size:.88rem;white-space:nowrap}
+.heat td.c{text-align:center;padding:10px 4px;border-radius:4px;font-variant-numeric:tabular-nums;cursor:default;outline:none}
+.heat td.c:hover,.heat td.c:focus-visible{outline:2px solid var(--ink2)}
+.heat tr.base td{color:var(--ink2);font-size:.8rem;text-align:center;padding:2px 4px 8px}
+.heat tr.base td.rowh{font-weight:600;text-align:left;font-size:.8rem}
+.scale{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--ink2);margin:10px 0 0}
+.scale .bar{width:180px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--sc-lo),var(--sc-mid),var(--sc-hi))}
+@media (max-width:560px){
+  /* all six horizons must fit on a phone: no sideways scrolling inside the heat table */
+  table.heat{min-width:0;border-spacing:2px}
+  .heat th{padding:5px 0;font-size:.74rem}
+  .heat th.rowh,.heat td.rowh{white-space:normal;width:98px;padding-right:4px;font-size:.76rem;line-height:1.25}
+  .heat td.c{padding:9px 0;font-size:.78rem}
+  .heat tr.base td{padding:2px 0 8px;font-size:.74rem}
+  .heat tr.base td.rowh{font-size:.74rem}
+  .scale .bar{width:120px;flex:none}
+}
+
+.dv{margin-top:12px;border-top:1px solid var(--hair);padding-top:8px}
+.dv summary{cursor:pointer;color:var(--link);font-size:.88rem;width:max-content}
+.dv-body{max-height:320px;overflow:auto;margin-top:8px}
+table.data{border-collapse:collapse;font-size:.84rem;width:100%}
+table.data th,table.data td{padding:5px 10px;border-bottom:1px solid var(--hair);text-align:right;white-space:nowrap}
+table.data th:first-child,table.data td:first-child{text-align:left}
+table.data thead th{position:sticky;top:0;background:var(--surface);color:var(--ink2);font-weight:600}
+table.issues{border-collapse:collapse;width:100%;font-size:.88rem}
+table.issues th{position:static;text-align:left;color:var(--ink2);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--axis);white-space:nowrap}
+table.issues td{padding:9px 10px;border-bottom:1px solid var(--hair);vertical-align:top;text-align:left;white-space:normal}
+table.issues td:first-child{font-family:var(--mono);font-size:.82rem;white-space:nowrap}
+table.issues td.num{text-align:right;font-variant-numeric:tabular-nums}
+.card{background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:8px 14px;margin:20px 0}
+
+pre{background:var(--surface);border:1px solid var(--hair);border-radius:8px;padding:12px 14px;overflow-x:auto;font:13px/1.6 var(--mono);margin:14px 0}
+pre code{background:none;padding:0;font-size:inherit}
+.cm{color:var(--ink2)}
+
+footer{margin-top:64px;border-top:1px solid var(--hair);background:var(--surface);padding:30px 0 40px;font-size:.88rem;color:var(--ink2)}
+footer h3{color:var(--ink);font-size:.95rem}
+footer ul{margin:0 0 16px;padding-left:1.1em}
+footer li{margin:0 0 4px}
+
+@media (max-width:600px){
+  .wrap{padding:0 14px}
+  .fig{padding:14px 12px 12px}
+  .hero{padding-top:36px}
+  .k-v{font-size:2.1rem}
+}
+@media print{
+  nav.top{display:none}
+  .fig,.find,.kpi{break-inside:avoid}
+  .dv{display:none}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Sections">
+  <div class="wrap">
+    <span class="brand">Fuel &amp; inflation</span>
+    <a href="#findings">Findings</a>
+    <a href="#puzzle">The puzzle</a>
+    <a href="#cleaning">Cleaning</a>
+    <a href="#explore">Exploration</a>
+    <a href="#passthrough">Pass-through</a>
+    <a href="#forecast">Forecasting</a>
+    <a href="#states">States</a>
+    <a href="#limits">Limits</a>
+    <a href="#reproduce">Reproduce</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker">Data project · Open data from data.gov.my · CPI to [[asof_cpi]]</p>
+    <h1>Fuel prices rose [[ron97_yoy]]%. Inflation stayed near 2%.</h1>
+    <p class="lede">From February to October 2026 the market price of RON97 petrol went from RM[[ron97_feb]] to RM[[ron97_oct]] a litre. The consumer price index rose [[cpi_idx_feb_oct]]% over the same months. I used open government data to find out why, and what the answer means for forecasting inflation.</p>
+    [[byline]]
+    <div class="kpis">
+      <div class="kpi" style="--c:var(--orange)"><div class="k-l">RON97 market price, [[last_month_short]] vs a year earlier</div><div class="k-v">+[[ron97_yoy]]%</div><div class="k-s">RM[[ron97_oct]] a litre, monthly average</div></div>
+      <div class="kpi" style="--c:var(--blue)"><div class="k-l">Headline CPI, [[last_month_short]] vs a year earlier</div><div class="k-v">+[[cpi_yoy]]%</div><div class="k-s">+[[cpi_yoy_feb]]% in February 2026</div></div>
+      <div class="kpi" style="--c:var(--orange)"><div class="k-l">Transport CPI, [[last_month_short]] vs a year earlier</div><div class="k-v">+[[tr_yoy]]%</div><div class="k-s">Highest of the 13 CPI divisions</div></div>
+      <div class="kpi" style="--c:var(--ctx)"><div class="k-l">RON95 price listed for citizens</div><div class="k-v">RM[[budi_price]]</div><div class="k-s">Fixed since [[budi_from]] (BUDI95 column)</div></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="findings">
+  <div class="wrap">
+    <h2>Four findings</h2>
+    <div class="finds">
+      <div class="find">
+        <h3>The market moved, the CPI barely did</h3>
+        <p>RON97 rose [[ron97_feb_oct_pct]]% from February to October 2026. The headline index rose [[cpi_idx_feb_oct]]%, against [[cpi_idx_prior]]% over the same months a year earlier. Transport prices rose [[tr_idx_feb_oct]]%.</p>
+        <a class="more" href="#puzzle">See the chart</a>
+      </div>
+      <div class="find">
+        <h3>Pass-through depends on how pumps are priced</h3>
+        <p>Transport prices rose [[pt_tr_float]]% for each 1% rise in RON97 while the RON95 pump price floated, and [[pt_tr_fixed]]% once it was fixed. A model fitted on fixed-price months only predicted a [[oos_tr_pred]]% rise in transport prices for March to October 2026. The actual rise was [[oos_tr_act]]%.</p>
+        <a class="more" href="#passthrough">See the model</a>
+      </div>
+      <div class="find">
+        <h3>Fuel prices did not help forecast inflation</h3>
+        <p>In a walk-forward backtest, no model beat simply carrying the latest inflation rate forward by more than [[best_gain]]% at any horizon from 1 to 6 months. Adding fuel prices to the autoregression or the ridge model raised its error at every horizon.</p>
+        <a class="more" href="#forecast">See the backtest</a>
+      </div>
+      <div class="find">
+        <h3>States differ in prices and in real income</h3>
+        <p>From 2012 to 2024 median household income outgrew prices in every state, by [[real_min]]% a year in [[real_min_name]] to [[real_max]]% in [[real_max_name]]. Richer states had higher inflation (Spearman [[rho_inc_infl]], n = 16).</p>
+        <a class="more" href="#states">See the states</a>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step"><h3>Clean</h3><p>[[raw_rows]] raw rows from five tables. [[n_issues]] data issues found, each logged with the action taken.</p></div>
+      <div class="step"><h3>Explore</h3><p>13 CPI divisions, 16 states and [[n_months]] months of fuel prices from March 2017.</p></div>
+      <div class="step"><h3>Model</h3><p>A distributed-lag regression with robust errors, then a walk-forward backtest of five forecasting models.</p></div>
+      <div class="step"><h3>Communicate</h3><p>Nine charts with hover details and table views. The numbers in the text come from the pipeline output.</p></div>
+    </div>
+    <p class="tools">Tools: Python (pandas, statsmodels, scikit-learn, scipy) for the pipeline, plain SVG and JavaScript for the charts.</p>
+  </div>
+</section>
+
+<section id="puzzle">
+  <div class="wrap">
+    <h2>Fuel prices and consumer prices moved apart</h2>
+    <div class="prose">
+      <p>Figure 1 puts three series on one time axis. The first is what petrol costs, the second is what transport costs consumers, and the third is headline inflation. The shaded months are the 2026 shock.</p>
+    </div>
+    <figure class="fig" id="fig1">
+      <figcaption><span class="fig-n">Figure 1</span><span class="fig-t">Petrol prices jumped in 2026. Transport prices followed. Headline inflation moved little.</span><span class="fig-s">Monthly, March 2017 to [[asof_cpi]]. Hover or use the arrow keys to read a month.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Source: data.gov.my · fuelprice (MOF, weekly, averaged by month) · cpi_headline (DOSM)</p>
+    </figure>
+    <div class="prose">
+      <p>RON97 is priced at the market. It rose from RM[[ron97_feb]] in February 2026 to RM[[ron97_apr]] in April, fell back, then rose again to RM[[ron97_oct]] in October.</p>
+      <p>RON95 is different. Its price floated weekly until [[ron95_last_float]], when it was fixed at RM[[ron95_fixed]]. From [[budi_from]] the dataset lists a separate BUDI95 price of RM[[budi_price]], which I treat as the price citizens pay (see the cleaning section). The grey line is that price. It does not respond to the market.</p>
+      <p>Transport prices rose [[tr_idx_feb_oct]]% between February and October. The headline index rose [[cpi_idx_feb_oct]]%. Year on year, headline inflation went from [[cpi_yoy_feb]]% in February to a peak of [[cpi_yoy_peak]]% in [[cpi_peak_month]], a move of [[ratio26]] points.</p>
+      <p>The 2022 episode looks similar in fuel. RON97 was up [[ron97_2022_peak]]% year on year at its peak. Headline inflation peaked at [[cpi_2022_peak]]% that year, but food prices were rising by up to [[food_2022_peak]]%, so the two episodes differ in more than fuel.</p>
+    </div>
+  </div>
+</section>
+
+<section id="cleaning">
+  <div class="wrap">
+    <h2>[[n_issues_word]] data issues, each logged</h2>
+    <div class="prose">
+      <p>The pipeline downloads [[raw_rows]] rows from the data.gov.my API into <code>data/raw</code> and leaves them untouched. It then cleans them into seven analysis tables. Every judgement call is written to <code>data/clean/cleaning_log.json</code>. The table below is that log.</p>
+    </div>
+    <div class="card scroll"><table class="data issues" id="issues"></table></div>
+    <div class="prose">
+      <h3>The decision that mattered most</h3>
+      <p>The fuel table stacks price levels and weekly changes in the same columns. From [[budi_from]] its <code>ron95</code> column also stops being the price most people pay. Used as it is, <code>ron95</code> shows year-on-year growth of [[ron95_market_yoy_jan]]% in January 2026, two months before any shock. I kept the weekly changes only as a check: they match my own differences of the price levels in [[n_change_rows]] of [[n_change_rows]] weeks. I then built a separate consumer price and used RON97, which never changed regime, as the market proxy.</p>
+    </div>
+<pre><code><span class="cm"># src/02_clean.py</span>
+levels = f[f.series_type == "level"].drop(columns="series_type").set_index("date").sort_index()
+<span class="cm"># ...</span>
+levels = levels.rename(columns={"ron95": "ron95_market", "diesel": "diesel_market", "diesel_eastmsia": "diesel_east_msia"})
+levels["ron95_consumer"] = levels["ron95_budi95"].fillna(levels["ron95_market"])</code></pre>
+    <p class="note">I read <code>ron95_budi95</code> as the price for eligible Malaysians from its name and values. Confirm that against the dataset's data dictionary before relying on it.</p>
+  </div>
+</section>
+
+<section id="explore">
+  <div class="wrap">
+    <h2>Transport led, and states differed</h2>
+    <div class="prose">
+      <p>I compared inflation across the 13 CPI divisions and 16 states. Transport is the only division far above the headline rate: [[tr_yoy]]% against [[cpi_yoy]]%, with alcohol and tobacco next at [[alc_yoy]]%.</p>
+    </div>
+    <figure class="fig" id="fig2">
+      <figcaption><span class="fig-n">Figure 2</span><span class="fig-t">Transport is the one division well above headline inflation</span><span class="fig-s">Year-on-year CPI inflation by division, [[asof_cpi]]. Headline: [[cpi_yoy]]%.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Source: data.gov.my · cpi_headline (DOSM) · division names mapped from codes, see the cleaning log</p>
+    </figure>
+    <figure class="fig" id="fig3">
+      <figcaption><span class="fig-n">Figure 3</span><span class="fig-t">The same shock hit states unevenly</span><span class="fig-s">Change in the transport CPI by state, February to April 2026.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Source: data.gov.my · cpi_state (DOSM) · division 07</p>
+    </figure>
+    <div class="prose">
+      <p>Transport prices rose between [[state_min]]% ([[state_min_name]]) and [[state_max]]% ([[state_max_name]]) from February to April 2026, against [[nat_shock]]% nationally. The spread does not line up with household income (Spearman rank correlation [[rho_tr_inc]], p = [[p_tr_inc]], n = 16). The data holds nothing on fuel use or transport spending by state, so I leave the gap unexplained.</p>
+    </div>
+  </div>
+</section>
+
+<section id="passthrough">
+  <div class="wrap">
+    <h2>A fixed pump price cut pass-through to about a fifth</h2>
+    <div class="prose">
+      <p>The question is how much of a move in market fuel prices reaches consumer prices within three months. I regress the monthly change in the CPI on the current and three lagged monthly changes in the RON97 price, then add up the four coefficients. The sum reads as the percentage change in prices for each 1% change in RON97. I estimate it separately for months when the RON95 pump price floated (to March 2021) and months when it was fixed (April 2021 onward). Standard errors allow for autocorrelation (Newey-West, three lags).</p>
+      <p>I drop March to December 2020. Fuel and transport prices fell together as demand collapsed, and a COVID dummy does not absorb that. With the dummy instead of the exclusion, the whole-sample transport estimate is [[pt_tr_covid]] instead of [[pt_tr_whole]].</p>
+    </div>
+    <figure class="fig" id="fig4">
+      <figcaption><span class="fig-n">Figure 4</span><span class="fig-t">Each 1% rise in RON97 moved transport prices far less once the pump price was fixed</span><span class="fig-s">Percent change in the CPI within three months of a 1% change in RON97, with 95% intervals.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Method: distributed-lag OLS, 4 lags, Newey-West errors · March to December 2020 excluded · src/03_analysis_model.py</p>
+    </figure>
+    <div class="prose">
+      <p>Transport prices rose [[pt_tr_float]]% per 1% rise in RON97 while pump prices floated (95% interval [[pt_tr_float_lo]] to [[pt_tr_float_hi]]) and [[pt_tr_fixed]]% once the price was fixed ([[pt_tr_fixed_lo]] to [[pt_tr_fixed_hi]]). For the headline index the estimates are [[pt_cpi_float]] and [[pt_cpi_fixed]], and the second interval ([[pt_cpi_fixed_lo]] to [[pt_cpi_fixed_hi]]) includes zero. In plain terms, a 60% move in RON97 adds about [[eff60_tr_fixed]]% to transport prices under a fixed pump price, against [[eff60_tr_float]]% under a floating one.</p>
+      <p>The 2026 shock is a test the model has not seen. I refit the fixed-price model on months to February 2026 only ([[oos_n]] months), fed in the actual RON97 path for March to October, and compared the predicted change in each index with what happened.</p>
+    </div>
+    <figure class="fig" id="fig5">
+      <figcaption><span class="fig-n">Figure 5</span><span class="fig-t">The model predicted the transport rise and over-predicted the headline rise</span><span class="fig-s">Predicted and actual change in each index, February to October 2026.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Fitted on fixed-price months to February 2026 · the range assumes independent monthly errors, so treat it as approximate</p>
+    </figure>
+    <div class="prose">
+      <p>For transport the prediction was +[[oos_tr_pred]]% (approximate 95% range [[oos_tr_lo]] to [[oos_tr_hi]]) against an actual +[[oos_tr_act]]%. For the headline index it was +[[oos_cpi_pred]]% ([[oos_cpi_lo]] to [[oos_cpi_hi]]) against an actual +[[oos_cpi_act]]%. With the fuel terms set to zero the same model predicts +[[oos_cpi_const]]%, so the miss comes from the fuel coefficient on the headline index, which was too large. I read that coefficient as small and possibly zero.</p>
+    </div>
+  </div>
+</section>
+
+<section id="forecast">
+  <div class="wrap">
+    <h2>Fuel prices did not improve the inflation forecast</h2>
+    <div class="prose">
+      <p>The task is to forecast annual headline inflation 1 to 6 months ahead. I used a walk-forward backtest. At each month from [[bt_first]], each model is fitted on data available at that date only, forecasts, and is scored against what happened ([[bt_n1]] forecast origins one month ahead, [[bt_n6]] at six).</p>
+      <p>The models are persistence (carry the latest rate forward), a direct autoregression, ridge regression with and without fuel features, an autoregression with one fuel term, and gradient-boosted trees. I fixed the selection rule before looking at results: use persistence unless another model has at least 10% lower mean absolute error.</p>
+    </div>
+    <figure class="fig" id="fig6">
+      <figcaption><span class="fig-n">Figure 6</span><span class="fig-t">No model beat persistence by a margin that matters</span><span class="fig-s">Mean absolute error relative to persistence. Below 1.00 is better than persistence.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Walk-forward, expanding window · first origin [[bt_first]] · src/03_analysis_model.py</p>
+    </figure>
+    <div class="prose">
+      <p>Persistence had the lowest error at [[n_persist_best]] of the six horizons and was within [[best_gain]]% of the best model at the others, which is noise. The three models given fuel prices had [[fuel_worse_min]]% to [[fuel_worse_max]]% higher error than persistence. Adding fuel to the autoregression or the ridge model raised its error at every horizon, though the gap is statistically clear only at some. A paired test on squared errors puts the ridge model with fuel behind persistence at p = [[p_h1]], [[p_h3]] and [[p_h6]] for 1, 3 and 6 months ahead (naive standard errors, so indicative).</p>
+      <p>Figure 7 shows why. For forecasts made from February 2026 onward, the three-month forecast from the fuel model over-forecast inflation by [[bias_fuel3]] points on average, while persistence under-forecast by [[bias_p3]].</p>
+    </div>
+    <figure class="fig" id="fig7">
+      <figcaption><span class="fig-n">Figure 7</span><span class="fig-t">The fuel model overshoots in 2026, persistence does not</span><span class="fig-s">Three-month-ahead forecasts of annual headline inflation, by the month being forecast.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Source: data.gov.my · cpi_headline, fuelprice · each forecast uses only data available three months earlier</p>
+    </figure>
+    <div class="prose">
+      <p>My reading is that the 2026 shock sat in market-priced fuel while citizens paid a fixed price, so fuel moves carried little information about the CPI. About [[n_model_months]] monthly observations is also too few to learn a weak signal without overfitting.</p>
+      <p>From [[asof_cpi]], persistence gives [[fwd_pt]]% at every horizon. The 80% range is [[fwd1_lo]] to [[fwd1_hi]]% one month ahead and [[fwd6_lo]] to [[fwd6_hi]]% six months ahead. The ranges come from persistence's own backtest errors, which include the 2021 to 2022 rise, so they are wide for a calm period.</p>
+    </div>
+    <figure class="fig" id="fig8">
+      <figcaption><span class="fig-n">Figure 8</span><span class="fig-t">Outlook for headline inflation, [[fwd_first]] to [[fwd_last]]</span><span class="fig-s">Annual headline inflation: last 24 months and a six-month persistence forecast with an 80% range.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Range: empirical quantiles of persistence errors at each horizon from the backtest</p>
+    </figure>
+  </div>
+</section>
+
+<section id="states">
+  <div class="wrap">
+    <h2>Real incomes rose in every state, at different speeds</h2>
+    <div class="prose">
+      <p>Figure 9 compares growth in median household income with growth in state CPI between 2012 and 2024. The gap is real income growth. Median income comes from the Household Income Survey, which runs in irregular years, so growth is an annual compound rate over the same 12 years for both measures.</p>
+    </div>
+    <figure class="fig" id="fig9">
+      <figcaption><span class="fig-n">Figure 9</span><span class="fig-t">Income outgrew prices everywhere, by [[real_min]]% to [[real_max]]% a year</span><span class="fig-s">Annual compound growth, 2012 to 2024. States sorted by real income growth.</span></figcaption>
+      <div class="fig-body"></div>
+      <p class="src">Source: data.gov.my · hh_income_state, cpi_state (DOSM) · annual mean of monthly state CPI, 2010 = 100</p>
+    </figure>
+    <div class="prose">
+      <p>Richer states had higher inflation over the period (Spearman [[rho_inc_infl]], p = [[p_inc_infl]], n = 16). Income growth and inflation were unrelated ([[rho_g_infl]], p = [[p_g_infl]]).</p>
+      <p>Treat the ranking as indicative. Each end of the window rests on one survey year, and the order changes with the window. Its Spearman correlation with the main ranking is [[rob_mean]] using mean income, [[rob_2014]] starting in 2014 and [[rob_2016]] starting in 2016.</p>
+    </div>
+  </div>
+</section>
+
+<section id="limits">
+  <div class="wrap">
+    <h2>What this does not show</h2>
+    <div class="prose">
+      <ul>
+        <li><strong>Small samples.</strong> The merged monthly data has about [[n_model_months]] months, and the backtest covers one inflation cycle. Intervals are wide and the forecast result could change with a longer history.</li>
+        <li><strong>Association, not cause.</strong> The floating and fixed periods differ in more than the pump price. I read [[pt_tr_float]] against [[pt_tr_fixed]] as a strong association, not as the causal effect of the price policy.</li>
+        <li><strong>No CPI weights.</strong> The data has none, so I cannot say how many points of headline inflation transport contributed.</li>
+        <li><strong>Division names are mapped.</strong> The extract has codes only. I used the standard 13-division names and checked one against the data: 07 is Transport, because its inflation jumps with the fuel shock while divisions 01 and 04 stay flat.</li>
+        <li><strong>One market proxy.</strong> RON97 stands in for market fuel costs. Diesel and RON95 market prices have policy breaks (June 2024 and September 2025) that I left out of the models.</li>
+        <li><strong>Inferred meaning of columns.</strong> I read the BUDI95 and SKPS columns from their names and values. The data dictionary should be checked.</li>
+        <li><strong>State comparisons use growth, not levels.</strong> State CPI is on a 2010 base, so index levels are not comparable across states. Survey years are irregular.</li>
+        <li><strong>The cause of the 2026 fuel move is not modelled.</strong> I take it as given in the data.</li>
+      </ul>
+      <p>Next steps: obtain CPI weights from DOSM to compute contributions, add diesel after the 2024 break, and fit a panel model across states.</p>
+    </div>
+  </div>
+</section>
+
+<section id="reproduce">
+  <div class="wrap">
+    <h2>Reproduce it</h2>
+    <div class="prose">
+      <p>Each step reads the previous step's output. The modelling step takes about a minute and a half and the others take seconds. The last step builds this page from the results.</p>
+    </div>
+<pre><code>pip install -r requirements.txt
+python src/01_download.py        <span class="cm"># raw data from the data.gov.my API</span>
+python src/02_clean.py           <span class="cm"># clean tables + cleaning_log.json</span>
+python src/03_analysis_model.py  <span class="cm"># results.json, backtest and forecast files</span>
+python src/04_build_site.py      <span class="cm"># this page</span></code></pre>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <h3>Data</h3>
+    <ul id="sources"></ul>
+    <p>Downloaded [[downloaded]] through the public data.gov.my API. Check the terms on each dataset page before reusing the data.</p>
+  </div>
+</footer>
+
+<noscript><p class="wrap" style="padding:20px 0">The charts need JavaScript. The findings and method above are plain text.</p></noscript>
+
+<script>
+(() => {
+'use strict';
+const D = /*__DATA__*/{};
+const NS = 'http://www.w3.org/2000/svg';
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/* ---------- small helpers ---------- */
+function S(tag, attrs, parent) { const e = document.createElementNS(NS, tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function H(tag, attrs, parent, text) { const e = document.createElement(tag); if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lin = (d0, d1, r0, r1) => { const f = v => r0 + (v - d0) / (d1 - d0) * (r1 - r0); f.inv = p => d0 + (p - r0) / (r1 - r0) * (d1 - d0); return f; };
+function niceTicks(lo, hi, count) {
+  const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+  const step = (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * mag;
+  const a = Math.floor(lo / step + 1e-9) * step, b = Math.ceil(hi / step - 1e-9) * step, ticks = [];
+  for (let k = Math.round(a / step); k <= Math.round(b / step); k++) ticks.push(k * step);
+  return { ticks, lo: ticks[0], hi: ticks[ticks.length - 1], step };
+}
+const sign = v => v < 0 ? '−' : '';
+const fp = (v, d = 1) => v == null ? '–' : (v > 0 ? '+' : sign(v)) + Math.abs(v).toFixed(d) + '%';
+const fpn = (v, d = 1) => v == null ? '–' : sign(v) + Math.abs(v).toFixed(d) + '%';
+const fn = (v, d = 2) => v == null ? '–' : sign(v) + Math.abs(v).toFixed(d);
+const rm = v => 'RM' + v.toFixed(2);
+const mlabel = ym => { const p = ym.split('-'); return MON[+p[1] - 1] + ' ' + p[0]; };
+const barPath = (x0, yc, len, th, r = 4) => {
+  const y0 = yc - th / 2, y1 = yc + th / 2, rr = Math.min(r, len, th / 2);
+  return `M${x0} ${y0}H${x0 + len - rr}Q${x0 + len} ${y0} ${x0 + len} ${y0 + rr}V${y1 - rr}Q${x0 + len} ${y1} ${x0 + len - rr} ${y1}H${x0}Z`;
+};
+
+/* ---------- tooltip (one shared element, text set with textContent) ---------- */
+const tip = H('div', { class: 'tip', role: 'status', hidden: '' }, document.body);
+function showTip(title, rows, x, y) {
+  tip.replaceChildren();
+  if (title) H('div', { class: 'tip-t' }, tip, title);
+  rows.forEach(r => {
+    const row = H('div', { class: 'tip-r' }, tip);
+    if (r.color) H('i', { class: 'tip-k', style: 'background:' + r.color }, row);
+    H('span', { class: 'tip-v' }, row, r.value);
+    if (r.label) H('span', { class: 'tip-l' }, row, r.label);
+  });
+  tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  let left = x + 14, top = y - h - 14;
+  if (left + w > vw - 8) left = x - w - 14;
+  left = Math.max(8, left);
+  if (top < 8) top = y + 18;
+  if (top + h > vh - 8) top = Math.max(8, vh - h - 8);
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+window.addEventListener('scroll', hideTip, { passive: true });
+document.addEventListener('pointerdown', ev => { if (!(ev.target instanceof Element) || !ev.target.closest('svg, table.heat')) hideTip(); });
+
+function legend(parent, items) {
+  const l = H('div', { class: 'legend' }, parent);
+  items.forEach(it => { const s = H('span', { class: 'lg' }, l); const k = H('i', { class: 'lg-k ' + (it.shape || 'line') }, s); k.style.setProperty('--c', it.color); H('span', {}, s, it.label); });
+  return l;
+}
+
+/* ---------- line chart with crosshair ---------- */
+function lineChart(host, W, o) {
+  const ml = o.ml, mr = o.mr, mt = o.mt != null ? o.mt : 8, mb = o.xaxis ? 24 : 6;
+  const pw = W - ml - mr, ph = o.h - mt - mb, n = o.n;
+  const svg = S('svg', { viewBox: `0 0 ${W} ${o.h}`, width: W, height: o.h, role: 'img', 'aria-label': o.aria }, host);
+  svg.style.display = 'block';
+  const x = lin(0, n - 1, ml, ml + pw), t = niceTicks(o.ylo, o.yhi, o.yticks || 4), y = lin(t.hi, t.lo, mt, mt + ph);
+  if (o.shade) {
+    S('rect', { x: x(o.shade[0]), y: mt, width: x(o.shade[1]) - x(o.shade[0]), height: ph, class: 'shade' }, svg);
+    if (o.shade[2]) S('text', { x: o.shadeEnd ? x(o.shade[1]) : x(o.shade[0]) + 6, y: mt + 13, 'text-anchor': o.shadeEnd ? 'end' : 'start', class: 'ax-note' }, svg).textContent = o.shade[2];
+  }
+  t.ticks.forEach(v => {
+    const yy = y(v);
+    S('line', { x1: ml, x2: ml + pw, y1: yy, y2: yy, class: (v === 0 && t.lo < 0) ? 'axis' : 'grid' }, svg);
+    S('text', { x: ml - 8, y: yy + 4, 'text-anchor': 'end', class: 'tick' }, svg).textContent = o.yfmt(v);
+  });
+  S('line', { x1: ml, x2: ml + pw, y1: y(t.lo), y2: y(t.lo), class: 'axis' }, svg);
+  if (o.xaxis) {
+    const step = W < 520 ? 2 : 1;
+    o.labels.forEach((lab, i) => {
+      if (!lab.endsWith('-01')) return;
+      const yr = +lab.slice(0, 4);
+      if (yr % step !== 0) return;
+      S('line', { x1: x(i), x2: x(i), y1: y(t.lo), y2: y(t.lo) + 4, class: 'axis' }, svg);
+      S('text', { x: x(i), y: y(t.lo) + 17, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = lab.slice(0, 4);
+    });
+  }
+  if (o.band) {
+    let d = '', up = [], dn = [];
+    o.band.lo.forEach((lo, i) => { if (lo != null && o.band.hi[i] != null) { up.push([x(i), y(o.band.hi[i])]); dn.push([x(i), y(lo)]); } });
+    if (up.length > 1) {
+      d = 'M' + up.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'L' + dn.reverse().map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+      const b = S('path', { d }, svg); b.style.fill = o.band.color; b.style.fillOpacity = '.14';
+    }
+  }
+  o.series.forEach(s => {
+    let d = '', pen = false;
+    s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); pen = true; });
+    const p = S('path', { d, class: 'ln' }, svg); p.style.stroke = s.color; p.style.strokeWidth = s.w || 2; if (s.dash) p.style.strokeDasharray = s.dash;
+    if (s.end !== false) {
+      let li = -1; s.vals.forEach((v, i) => { if (v != null) li = i; });
+      if (li >= 0) {
+        const c = S('circle', { cx: x(li), cy: y(s.vals[li]), r: 4.5, class: 'ring' }, svg); c.style.fill = s.color;
+        if (s.endFmt) S('text', { x: x(li) + 9, y: y(s.vals[li]) + 4, class: 'lbl' }, svg).textContent = s.endFmt(s.vals[li]);
+      }
+    }
+  });
+  const cur = S('g', {}, svg); cur.style.display = 'none';
+  const cl = S('line', { y1: mt, y2: mt + ph, class: 'cursor' }, cur);
+  const dots = o.series.map(s => { const c = S('circle', { r: 4.5, class: 'ring' }, cur); c.style.fill = s.color; return c; });
+  function setIdx(i) {
+    if (i == null) { cur.style.display = 'none'; return; }
+    cur.style.display = ''; const xx = x(i); cl.setAttribute('x1', xx); cl.setAttribute('x2', xx);
+    o.series.forEach((s, k) => { const v = s.vals[i]; if (v == null) dots[k].style.display = 'none'; else { dots[k].style.display = ''; dots[k].setAttribute('cx', xx); dots[k].setAttribute('cy', y(v)); } });
+  }
+  const ov = S('rect', { x: ml, y: mt, width: pw, height: ph, class: 'hit', tabindex: o.tab === false ? -1 : 0 }, svg);
+  const idxAt = ev => { const r = svg.getBoundingClientRect(); return clamp(Math.round(x.inv((ev.clientX - r.left) * (W / r.width))), 0, n - 1); };
+  const pos = i => { const r = svg.getBoundingClientRect(); return [r.left + x(i) * r.width / W, r.top + r.height / 2]; };
+  ov.addEventListener('pointermove', ev => o.onMove(idxAt(ev), ev.clientX, ev.clientY));
+  ov.addEventListener('pointerdown', ev => o.onMove(idxAt(ev), ev.clientX, ev.clientY));
+  ov.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') o.onLeave(); });   // on touch, keep the readout until the next tap or scroll
+  let kb = n - 1;
+  ov.addEventListener('focus', () => { const p = pos(kb); o.onMove(kb, p[0], p[1]); });
+  ov.addEventListener('blur', () => o.onLeave());
+  ov.addEventListener('keydown', ev => {
+    const k = ev.key; let nk = kb;
+    if (k === 'ArrowLeft') nk = kb - 1; else if (k === 'ArrowRight') nk = kb + 1; else if (k === 'Home') nk = 0; else if (k === 'End') nk = n - 1; else return;
+    ev.preventDefault(); kb = clamp(nk, 0, n - 1); const p = pos(kb); o.onMove(kb, p[0], p[1]);
+  });
+  return { svg, setIdx, x, y };
+}
+
+/* ---------- horizontal bars ---------- */
+function hbars(body, W, o) {
+  const narrow = W < 520, lw = narrow ? 118 : 176, vr = 54, rowH = 26, mt = o.ref ? 26 : 6, mb = 24;
+  const rows = o.rows, Ht = mt + rows.length * rowH + mb;
+  const svg = S('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': o.aria }, body); svg.style.display = 'block';
+  const max = Math.max(...rows.map(r => r.value), o.ref ? o.ref.value : 0), t = niceTicks(0, max, 4);
+  const x0 = lw + 8, pw = W - x0 - vr, x = lin(0, t.hi, x0, x0 + pw);
+  t.ticks.forEach(v => {
+    S('line', { x1: x(v), x2: x(v), y1: mt, y2: mt + rows.length * rowH, class: v === 0 ? 'axis' : 'grid' }, svg);
+    S('text', { x: x(v), y: mt + rows.length * rowH + 16, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = o.xfmt(v);
+  });
+  rows.forEach((r, i) => {
+    const yc = mt + i * rowH + rowH / 2, len = Math.max(0, x(r.value) - x0);
+    const p = S('path', { d: barPath(x0, yc, len, 14) }, svg); p.style.fill = r.color;
+  });
+  if (o.ref) {   // over the bars, under the labels (labels carry a surface-colour halo)
+    S('line', { x1: x(o.ref.value), x2: x(o.ref.value), y1: mt - 6, y2: mt + rows.length * rowH, class: 'ref' }, svg);
+    S('text', { x: x(o.ref.value), y: mt - 11, 'text-anchor': 'middle', class: 'lbl2' }, svg).textContent = o.ref.label;
+  }
+  rows.forEach((r, i) => {
+    const yc = mt + i * rowH + rowH / 2, len = Math.max(0, x(r.value) - x0);
+    S('text', { x: lw, y: yc + 4, 'text-anchor': 'end', class: 'lbl' + (r.strong ? ' strong' : '') }, svg).textContent = r.label;
+    const vt = S('text', { x: x0 + len + 7, y: yc + 4, class: 'lbl' + (r.strong ? ' strong' : '') }, svg); vt.textContent = o.vfmt(r.value);
+    if (o.ref) {   // a value label that would sit on the reference line moves to the line's right-hand side
+      const rx = x(o.ref.value), lx = x0 + len + 7, tw = vt.getComputedTextLength() || 30;
+      if (lx - 4 < rx && lx + tw + 4 > rx) vt.setAttribute('x', rx + 6);
+    }
+  });
+  rows.forEach((r, i) => {
+    const hit = S('rect', { x: 0, y: mt + i * rowH, width: W, height: rowH, class: 'row-hit', tabindex: 0, 'aria-label': r.aria }, svg);
+    const show = (cx, cy) => showTip(r.title, r.tip, cx, cy);
+    hit.addEventListener('pointermove', ev => show(ev.clientX, ev.clientY));
+    hit.addEventListener('pointerleave', hideTip);
+    hit.addEventListener('focus', () => { const b = hit.getBoundingClientRect(); show(b.left + b.width / 2, b.top + b.height / 2); });
+    hit.addEventListener('blur', hideTip);
+  });
+}
+
+/* ---------- figure registry and table views ---------- */
+function register(id, build) {
+  const fig = document.getElementById(id), body = fig.querySelector('.fig-body'); let last = 0;
+  const render = () => { const W = Math.floor(body.clientWidth); if (W < 220 || W === last) return; last = W; hideTip(); body.replaceChildren(); build(body, W); };
+  new ResizeObserver(render).observe(body); render();
+  return fig;
+}
+function tableView(fig, cols, rows, label) {
+  const det = H('details', { class: 'dv' }, fig); H('summary', {}, det, label || 'View data as a table');
+  const wrap = H('div', { class: 'dv-body' }, det), tb = H('table', { class: 'data' }, wrap);
+  const tr = H('tr', {}, H('thead', {}, tb)); cols.forEach(c => H('th', { scope: 'col' }, tr, c));
+  const bd = H('tbody', {}, tb); rows.forEach(r => { const row = H('tr', {}, bd); r.forEach(c => H('td', {}, row, String(c))); });
+}
+
+/* ---------- Figure 1: three aligned panels ---------- */
+function fig1(body, W) {
+  const n = D.months.length, narrow = W < 560, ml = narrow ? 34 : 44, mr = narrow ? 58 : 62;
+  const si = D.months.indexOf('2026-03');
+  const rows = i => [
+    { color: 'var(--orange)', value: rm(D.ron97[i]), label: 'RON97, market price' },
+    { color: 'var(--ctx)', value: rm(D.ron95c[i]), label: 'RON95, price for citizens' },
+    { color: 'var(--orange)', value: D.tr_idx[i].toFixed(1), label: 'Transport prices (index)' },
+    { color: 'var(--blue)', value: fp(D.cpi_yoy[i]), label: 'Headline inflation, year on year' }];
+  const P = [];
+  const move = (i, cx, cy) => { P.forEach(p => p.setIdx(i)); showTip(mlabel(D.months[i]), rows(i), cx, cy); };
+  const leave = () => { P.forEach(p => p.setIdx(null)); hideTip(); };
+  const panel = (title, unit, items, o) => {
+    const hd = H('div', { class: 'panel-head' }, body); H('strong', {}, hd, title); H('span', { class: 'unit' }, hd, unit);
+    if (items) legend(hd, items);
+    P.push(lineChart(H('div', {}, body), W, Object.assign({ n, labels: D.months, ml, mr, onMove: move, onLeave: leave, tab: P.length === 0 }, o)));
+  };
+  const trLo = Math.min(...D.tr_idx), trHi = Math.max(...D.tr_idx);
+  panel('Petrol prices', 'RM per litre, monthly average',
+    [{ label: 'RON97 (market price)', color: 'var(--orange)' }, { label: 'RON95 (price listed for citizens)', color: 'var(--ctx)' }],
+    { h: 150, ylo: 0, yhi: 6, yticks: 3, yfmt: v => v.toFixed(0), shade: [si, n - 1, narrow ? '' : 'Mar–Oct 2026'],
+      series: [{ vals: D.ron95c, color: 'var(--ctx)', endFmt: rm }, { vals: D.ron97, color: 'var(--orange)', endFmt: rm }],
+      aria: 'Line chart of RON97 and RON95 prices in ringgit per litre, March 2017 to October 2026. RON97 spikes in 2026; the RON95 price for citizens is flat.' });
+  panel('Transport prices', 'CPI transport division, index 2010 = 100', null,
+    { h: 130, ylo: Math.floor(trLo / 5) * 5, yhi: Math.ceil(trHi / 5) * 5, yticks: 3, yfmt: v => v.toFixed(0), shade: [si, n - 1],
+      series: [{ vals: D.tr_idx, color: 'var(--orange)', endFmt: v => v.toFixed(1) }],
+      aria: 'Line chart of the transport price index, rising during 2026 after a fall in 2020.' });
+  panel('Headline inflation', 'CPI, change on a year earlier', null,
+    { h: 164, xaxis: true, ylo: -3, yhi: 5, yticks: 4, yfmt: v => fn(v, 0) + '%', shade: [si, n - 1],
+      series: [{ vals: D.cpi_yoy, color: 'var(--blue)', endFmt: v => fp(v) }],
+      aria: 'Line chart of headline CPI inflation year on year, between minus 3 and plus 5 percent, with little change in 2026.' });
+}
+
+/* ---------- Figure 2: divisions ---------- */
+function fig2(body, W) {
+  const rows = D.divisions.map(d => ({
+    label: d.short, value: d.yoy, color: d.short === 'Transport' ? 'var(--orange)' : 'var(--ctx)', strong: d.short === 'Transport',
+    title: d.name, tip: [{ value: fp(d.yoy, 2), label: 'year on year' }], aria: d.name + ', ' + fp(d.yoy, 2) }));
+  hbars(body, W, { rows, xfmt: v => v.toFixed(0) + '%', vfmt: v => v.toFixed(1) + '%', aria: 'Bar chart of year-on-year inflation for 13 CPI divisions. Transport is highest.' });
+}
+
+/* ---------- Figure 3: states, transport shock ---------- */
+function fig3(body, W) {
+  const rows = D.state_shock.map(s => ({
+    label: s.state, value: s.pct, color: 'var(--orange)', title: s.state, tip: [{ value: fp(s.pct, 2), label: 'transport CPI, Feb to Apr 2026' }],
+    aria: s.state + ', ' + fp(s.pct, 2) }));
+  hbars(body, W, { rows, ref: { value: D.nat_shock, label: 'Malaysia ' + fp(D.nat_shock) }, xfmt: v => v.toFixed(0) + '%', vfmt: v => v.toFixed(1) + '%',
+    aria: 'Bar chart of the change in transport CPI by state from February to April 2026, from ' + fp(D.state_shock[D.state_shock.length - 1].pct) + ' to ' + fp(D.state_shock[0].pct) + '.' });
+}
+
+/* ---------- Figure 4: pass-through coefficients ---------- */
+function fig4(body, W) {
+  const narrow = W < 520, lw = narrow ? 104 : 168, mr = 54, rowH = 34, gh = 26, gap = 14, mt = 4;
+  const groups = [{ name: 'Transport prices', color: 'var(--orange)', d: D.pt.transport }, { name: 'Headline prices', color: 'var(--blue)', d: D.pt.headline }];
+  const regs = [['floating', 'Pump price floated'], ['administered', 'Pump price fixed']];
+  const Ht = mt + groups.length * (gh + 2 * rowH + gap) + 46;
+  const all = groups.flatMap(g => regs.map(r => g.d[r[0]]));
+  const t = niceTicks(Math.min(...all.map(a => a.ci_low)) - 0.02, Math.max(...all.map(a => a.ci_high)) + 0.04, 6);
+  const x0 = lw + 8, x = lin(t.lo, t.hi, x0, W - mr);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': 'Dot-and-interval chart of pass-through estimates by price regime for transport and headline CPI.' }, body); svg.style.display = 'block';
+  const plotBot = Ht - 46;
+  t.ticks.forEach(v => {
+    S('line', { x1: x(v), x2: x(v), y1: mt, y2: plotBot, class: Math.abs(v) < 1e-9 ? 'axis' : 'grid' }, svg);
+    S('text', { x: x(v), y: plotBot + 16, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = fn(v, 1);
+  });
+  let y = mt;
+  groups.forEach(g => {
+    S('text', { x: 0, y: y + 17, class: 'grp' }, svg).textContent = g.name; y += gh;
+    regs.forEach(r => {
+      const e = g.d[r[0]], yc = y + rowH / 2;
+      S('text', { x: lw, y: yc + 4, 'text-anchor': 'end', class: 'lbl' }, svg).textContent = r[1];
+      const w = S('line', { x1: x(e.ci_low), x2: x(e.ci_high), y1: yc, y2: yc, class: 'whisk' }, svg); w.style.stroke = g.color;
+      [e.ci_low, e.ci_high].forEach(v => { const c = S('line', { x1: x(v), x2: x(v), y1: yc - 5, y2: yc + 5, class: 'whisk' }, svg); c.style.stroke = g.color; });
+      const d = S('circle', { cx: x(e.estimate), cy: yc, r: 5.5, class: 'ring' }, svg); d.style.fill = g.color;
+      S('text', { x: x(e.ci_high) + 9, y: yc + 4, class: 'lbl strong' }, svg).textContent = fn(e.estimate, 2);
+      const hit = S('rect', { x: 0, y: y, width: W, height: rowH, class: 'row-hit', tabindex: 0, 'aria-label': g.name + ', ' + r[1] + ', ' + fn(e.estimate, 3) }, svg);
+      const show = (cx, cy) => showTip(g.name + ', ' + r[1].toLowerCase(), [
+        { color: g.color, value: fn(e.estimate, 3), label: '% change per 1% change in RON97' },
+        { value: fn(e.ci_low, 3) + ' to ' + fn(e.ci_high, 3), label: '95% interval' },
+        { value: String(e.n), label: 'months' }], cx, cy);
+      hit.addEventListener('pointermove', ev => show(ev.clientX, ev.clientY)); hit.addEventListener('pointerleave', hideTip);
+      hit.addEventListener('focus', () => { const b = hit.getBoundingClientRect(); show(b.left + b.width / 2, b.top + b.height / 2); }); hit.addEventListener('blur', hideTip);
+      y += rowH;
+    });
+    y += gap;
+  });
+  S('text', { x: (x0 + W - mr) / 2, y: Ht - 6, 'text-anchor': 'middle', class: 'lbl2' }, svg).textContent = '% change in prices for a 1% change in RON97';
+}
+
+/* ---------- Figure 5: out-of-sample test ---------- */
+function fig5(body, W) {
+  const narrow = W < 520, lw = narrow ? 8 : 8, mr = 16, blockH = 84, mt = 4;
+  const items = [{ name: 'Transport prices', color: 'var(--orange)', d: D.pt.oos.transport }, { name: 'Headline prices', color: 'var(--blue)', d: D.pt.oos.headline }];
+  const Ht = mt + items.length * blockH + 28;
+  const hi = Math.max(...items.map(i => Math.max(i.d.approx_hi, i.d.actual_pct))), t = niceTicks(0, hi, 6);
+  const x0 = lw + 4, x = lin(t.lo, t.hi, x0, W - mr);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': 'Predicted range and actual change in transport and headline CPI, February to October 2026.' }, body); svg.style.display = 'block';
+  const plotBot = Ht - 28;
+  t.ticks.forEach(v => {
+    S('line', { x1: x(v), x2: x(v), y1: mt, y2: plotBot, class: v === 0 ? 'axis' : 'grid' }, svg);
+    S('text', { x: x(v), y: plotBot + 16, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = v.toFixed(0) + '%';
+  });
+  items.forEach((it, k) => {
+    const y = mt + k * blockH, d = it.d;
+    S('text', { x: 0, y: y + 14, class: 'grp' }, svg).textContent = it.name;
+    const y1 = y + 40, y2 = y + 68;
+    S('text', { x: x0, y: y1 - 10, class: 'lbl' }, svg).textContent = (narrow ? 'Prediction ' : 'Model prediction ') + fp(d.predicted_pct, 2) + (narrow ? ' (range ' : ' (approximate range ') + fn(d.approx_lo, 2) + ' to ' + fn(d.approx_hi, 2) + '%)';
+    const w = S('line', { x1: x(d.approx_lo), x2: x(d.approx_hi), y1: y1, y2: y1, class: 'whisk' }, svg); w.style.stroke = it.color;
+    [d.approx_lo, d.approx_hi].forEach(v => { const c = S('line', { x1: x(v), x2: x(v), y1: y1 - 5, y2: y1 + 5, class: 'whisk' }, svg); c.style.stroke = it.color; });
+    const dot = S('circle', { cx: x(d.predicted_pct), cy: y1, r: 5.5, class: 'ring' }, svg); dot.style.fill = it.color;
+    S('text', { x: x0, y: y2 - 10, class: 'lbl' }, svg).textContent = 'Actual ' + fp(d.actual_pct, 2);
+    const dm = S('rect', { x: x(d.actual_pct) - 5.5, y: y2 - 5.5, width: 11, height: 11, class: 'ring', transform: `rotate(45 ${x(d.actual_pct)} ${y2})` }, svg); dm.style.fill = 'var(--ink)';
+    const hit = S('rect', { x: 0, y: y, width: W, height: blockH, class: 'row-hit', tabindex: 0, 'aria-label': it.name + ': predicted ' + fp(d.predicted_pct) + ', actual ' + fp(d.actual_pct) }, svg);
+    const show = (cx, cy) => showTip(it.name + ', Feb to Oct 2026', [
+      { color: it.color, value: fp(d.predicted_pct, 2), label: 'model prediction' },
+      { value: fn(d.approx_lo, 2) + ' to ' + fn(d.approx_hi, 2) + '%', label: 'approximate 95% range' },
+      { color: 'var(--ink)', value: fp(d.actual_pct, 2), label: 'actual' },
+      { value: fp(d.const_only_pct, 2), label: 'prediction with fuel terms set to zero' }], cx, cy);
+    hit.addEventListener('pointermove', ev => show(ev.clientX, ev.clientY)); hit.addEventListener('pointerleave', hideTip);
+    hit.addEventListener('focus', () => { const b = hit.getBoundingClientRect(); show(b.left + b.width / 2, b.top + b.height / 2); }); hit.addEventListener('blur', hideTip);
+  });
+}
+
+/* ---------- Figure 6: heat table ---------- */
+function fig6(body, W) {
+  const F = D.fc, wrap = H('div', { class: 'scroll' }, body), tb = H('table', { class: 'heat' }, wrap);
+  const head = H('tr', {}, H('thead', {}, tb)); H('th', { class: 'rowh', scope: 'col' }, head, 'Months ahead');
+  F.horizons.forEach(h => H('th', { scope: 'col' }, head, String(h)));
+  const bd = H('tbody', {}, tb);
+  const base = H('tr', { class: 'base' }, bd); H('td', { class: 'rowh' }, base, 'Persistence error (points)');
+  F.persist.forEach(v => H('td', {}, base, v.toFixed(2)));
+  F.models.forEach(m => {
+    const tr = H('tr', {}, bd); H('td', { class: 'rowh' }, tr, m.name);
+    m.mae.forEach((v, j) => {
+      const r = v / F.persist[j];
+      const td = H('td', { class: 'c', tabindex: 0, 'aria-label': m.name + ', ' + F.horizons[j] + ' months ahead, ' + r.toFixed(2) + ' times persistence error' }, tr, r.toFixed(2));
+      const p = r < 1 ? 'in srgb, var(--blue) ' + Math.round(clamp((1 - r) / 0.25, 0, 1) * 55) + '%, var(--surface)' : 'in srgb, var(--red) ' + Math.round(clamp((r - 1) / 1.1, 0, 1) * 62) + '%, var(--surface)';
+      td.style.background = 'color-mix(' + p + ')';
+      const show = (cx, cy) => showTip(m.name + ', ' + F.horizons[j] + ' months ahead', [
+        { value: r.toFixed(2) + '×', label: 'error relative to persistence' },
+        { value: m.mae[j].toFixed(3), label: 'mean absolute error (points)' },
+        { value: Math.round(m.beats[j] * 100) + '%', label: 'of forecasts closer than persistence' }], cx, cy);
+      td.addEventListener('pointermove', ev => show(ev.clientX, ev.clientY)); td.addEventListener('pointerleave', hideTip);
+      td.addEventListener('focus', () => { const b = td.getBoundingClientRect(); show(b.left + b.width / 2, b.top); }); td.addEventListener('blur', hideTip);
+    });
+  });
+  const sc = H('div', { class: 'scale' }, body); sc.style.setProperty('--sc-lo', 'color-mix(in srgb, var(--blue) 55%, var(--surface))'); sc.style.setProperty('--sc-mid', 'var(--surface)'); sc.style.setProperty('--sc-hi', 'color-mix(in srgb, var(--red) 62%, var(--surface))');
+  H('span', {}, sc, 'Better'); H('span', { class: 'bar' }, sc); H('span', {}, sc, 'Worse than persistence (1.00)');
+}
+
+/* ---------- Figure 7: three-month backtest ---------- */
+function fig7(body, W) {
+  const B = D.bt3, n = B.dates.length, narrow = W < 560, ml = narrow ? 34 : 44, mr = 14;
+  const si = B.dates.indexOf('2026-05');
+  legend(body, [{ label: 'Actual', color: 'var(--blue)' }, { label: 'Persistence', color: 'var(--ctx)' }, { label: 'Ridge with fuel features', color: 'var(--orange)' }]);
+  const all = B.actual.concat(B.persist, B.fuel), lo = Math.min(...all), hi = Math.max(...all);
+  const rows = i => [
+    { color: 'var(--blue)', value: fp(B.actual[i], 2), label: 'actual' },
+    { color: 'var(--ctx)', value: fp(B.persist[i], 2), label: 'persistence forecast' },
+    { color: 'var(--orange)', value: fp(B.fuel[i], 2), label: 'fuel model forecast' }];
+  let P;
+  P = lineChart(H('div', {}, body), W, { n, labels: B.dates, ml, mr, h: 250, xaxis: true, ylo: Math.floor(lo) - 0.5, yhi: Math.ceil(hi) + 0.5, yticks: 5, yfmt: v => fn(v, 0) + '%',
+    shade: [si, n - 1, narrow ? '' : 'Forecasts made from Feb 2026'], shadeEnd: true,
+    series: [{ vals: B.persist, color: 'var(--ctx)', end: false }, { vals: B.fuel, color: 'var(--orange)', end: false }, { vals: B.actual, color: 'var(--blue)' }],
+    onMove: (i, cx, cy) => { P.setIdx(i); showTip(mlabel(B.dates[i]), rows(i), cx, cy); }, onLeave: () => { P.setIdx(null); hideTip(); },
+    aria: 'Line chart of actual headline inflation and three-month-ahead forecasts from persistence and a fuel-based model, September 2021 to October 2026.' });
+}
+
+/* ---------- Figure 8: outlook ---------- */
+function fig8(body, W) {
+  const hm = D.fwd.hist_months, hv = D.fwd.hist, fc = D.fwd.fc, n = hm.length + fc.length, narrow = W < 560, ml = narrow ? 34 : 44, mr = narrow ? 46 : 58;
+  const labels = hm.concat(fc.map(f => f.month)), nh = hm.length;
+  const actual = hv.concat(fc.map(() => null)), point = hv.map((v, i) => i === nh - 1 ? v : null).concat(fc.map(f => f.point));
+  const lo = hv.map(() => null).concat(fc.map(f => f.lo80)), hi = hv.map(() => null).concat(fc.map(f => f.hi80));
+  lo[nh - 1] = hv[nh - 1]; hi[nh - 1] = hv[nh - 1];
+  legend(body, [{ label: 'Actual', color: 'var(--blue)' }, { label: 'Persistence forecast', color: 'var(--blue)', shape: 'dash' }, { label: '80% range', color: 'var(--blue)', shape: 'rect' }]);
+  const ymin = Math.min(...hv, ...fc.map(f => f.lo80)), ymax = Math.max(...hv, ...fc.map(f => f.hi80));
+  const rows = i => i < nh ? [{ color: 'var(--blue)', value: fp(hv[i], 2), label: 'actual' }] : [
+    { color: 'var(--blue)', value: fp(fc[i - nh].point, 2), label: 'forecast' }, { value: fn(fc[i - nh].lo80, 2) + ' to ' + fn(fc[i - nh].hi80, 2) + '%', label: '80% range' }];
+  let P;
+  P = lineChart(H('div', {}, body), W, { n, labels, ml, mr, h: 250, xaxis: true, ylo: Math.floor(ymin) - 0.5, yhi: Math.ceil(ymax) + 0.5, yticks: 4, yfmt: v => fn(v, 0) + '%',
+    shade: [nh - 1, n - 1, narrow ? '' : 'Forecast'], band: { lo, hi, color: 'var(--blue)' },
+    series: [{ vals: actual, color: 'var(--blue)' }, { vals: point, color: 'var(--blue)', w: 2, dash: '6 4', endFmt: v => fp(v) }],
+    onMove: (i, cx, cy) => { P.setIdx(i); showTip(mlabel(labels[i]), rows(i), cx, cy); }, onLeave: () => { P.setIdx(null); hideTip(); },
+    aria: 'Line chart of annual headline inflation for 24 months with a six-month persistence forecast and 80 percent range.' });
+}
+
+/* ---------- Figure 9: nominal vs inflation by state ---------- */
+function fig9(body, W) {
+  const narrow = W < 520, lw = narrow ? 92 : 118, vr = 58, rowH = 26, mt = 26, mb = 24, rows = D.states;
+  legend(body, [{ label: 'Median household income growth', color: 'var(--aqua)', shape: 'dot' }, { label: 'Price inflation (state CPI)', color: 'var(--blue)', shape: 'dot' }]);
+  const Ht = mt + rows.length * rowH + mb, svg = S('svg', { viewBox: `0 0 ${W} ${Ht}`, width: W, height: Ht, role: 'img', 'aria-label': 'Dumbbell chart by state of income growth and inflation, 2012 to 2024.' }, H('div', {}, body)); svg.style.display = 'block';
+  const t = niceTicks(0, Math.max(...rows.map(r => r.income)), 4), x0 = lw + 8, x = lin(0, t.hi, x0, W - vr);
+  S('text', { x: W - 4, y: 14, 'text-anchor': 'end', class: 'lbl2' }, svg).textContent = 'Real growth a year';
+  t.ticks.forEach(v => {
+    S('line', { x1: x(v), x2: x(v), y1: mt, y2: mt + rows.length * rowH, class: v === 0 ? 'axis' : 'grid' }, svg);
+    S('text', { x: x(v), y: mt + rows.length * rowH + 16, 'text-anchor': 'middle', class: 'tick' }, svg).textContent = v.toFixed(0) + '%';
+  });
+  rows.forEach((r, i) => {
+    const yc = mt + i * rowH + rowH / 2;
+    S('text', { x: lw, y: yc + 4, 'text-anchor': 'end', class: 'lbl' }, svg).textContent = r.state;
+    const c = S('line', { x1: x(r.infl), x2: x(r.income), y1: yc, y2: yc, class: 'whisk' }, svg); c.style.stroke = 'var(--ctx)';
+    const d1 = S('circle', { cx: x(r.infl), cy: yc, r: 5, class: 'ring' }, svg); d1.style.fill = 'var(--blue)';
+    const d2 = S('circle', { cx: x(r.income), cy: yc, r: 5, class: 'ring' }, svg); d2.style.fill = 'var(--aqua)';
+    S('text', { x: W - 4, y: yc + 4, 'text-anchor': 'end', class: 'lbl strong' }, svg).textContent = fp(r.real);
+    const hit = S('rect', { x: 0, y: mt + i * rowH, width: W, height: rowH, class: 'row-hit', tabindex: 0, 'aria-label': r.state + ': income growth ' + fp(r.income) + ', inflation ' + fp(r.infl) + ', real ' + fp(r.real) }, svg);
+    const show = (cx, cy) => showTip(r.state + ' (' + r.region + ')', [
+      { color: 'var(--aqua)', value: fp(r.income, 2), label: 'median income growth a year' },
+      { color: 'var(--blue)', value: fp(r.infl, 2), label: 'inflation a year' },
+      { value: fp(r.real, 2), label: 'real income growth a year' },
+      { value: 'RM' + Math.round(r.m2012).toLocaleString('en-US') + ' to RM' + Math.round(r.m2024).toLocaleString('en-US'), label: 'median monthly income' }], cx, cy);
+    hit.addEventListener('pointermove', ev => show(ev.clientX, ev.clientY)); hit.addEventListener('pointerleave', hideTip);
+    hit.addEventListener('focus', () => { const b = hit.getBoundingClientRect(); show(b.left + b.width / 2, b.top + b.height / 2); }); hit.addEventListener('blur', hideTip);
+  });
+}
+
+/* ---------- mount everything ---------- */
+const f1 = register('fig1', fig1);
+tableView(f1, ['Month', 'RON97 (RM/l)', 'RON95 for citizens (RM/l)', 'Transport index', 'Headline inflation (%)'],
+  D.months.map((m, i) => [m, D.ron97[i].toFixed(2), D.ron95c[i].toFixed(2), D.tr_idx[i].toFixed(1), D.cpi_yoy[i].toFixed(2)]));
+const f2 = register('fig2', fig2);
+tableView(f2, ['Division', 'Year on year (%)'], D.divisions.map(d => [d.name, d.yoy.toFixed(2)]));
+const f3 = register('fig3', fig3);
+tableView(f3, ['State', 'Transport CPI, Feb to Apr 2026 (%)'], D.state_shock.map(s => [s.state, s.pct.toFixed(2)]).concat([['Malaysia', D.nat_shock.toFixed(2)]]));
+const f4 = register('fig4', fig4);
+tableView(f4, ['Prices', 'Pump price', 'Estimate', '95% low', '95% high', 'Months'],
+  [['Transport', 'floated', 'floating'], ['Transport', 'fixed', 'administered']].map(r => { const e = D.pt.transport[r[2]]; return [r[0], r[1], e.estimate.toFixed(3), e.ci_low.toFixed(3), e.ci_high.toFixed(3), e.n]; })
+  .concat([['Headline', 'floated', 'floating'], ['Headline', 'fixed', 'administered']].map(r => { const e = D.pt.headline[r[2]]; return [r[0], r[1], e.estimate.toFixed(3), e.ci_low.toFixed(3), e.ci_high.toFixed(3), e.n]; })));
+const f5 = register('fig5', fig5);
+tableView(f5, ['Prices', 'Predicted (%)', 'Range low', 'Range high', 'Actual (%)', 'Fuel terms set to zero (%)'],
+  [['Transport', D.pt.oos.transport], ['Headline', D.pt.oos.headline]].map(r => [r[0], r[1].predicted_pct.toFixed(2), r[1].approx_lo.toFixed(2), r[1].approx_hi.toFixed(2), r[1].actual_pct.toFixed(2), r[1].const_only_pct.toFixed(2)]));
+const f6 = register('fig6', fig6);
+tableView(f6, ['Model', 'Months ahead', 'Mean absolute error (points)', 'Relative to persistence'],
+  D.fc.models.flatMap(m => m.mae.map((v, j) => [m.name, D.fc.horizons[j], v.toFixed(3), (v / D.fc.persist[j]).toFixed(2)])).concat(D.fc.persist.map((v, j) => ['Persistence', D.fc.horizons[j], v.toFixed(3), '1.00'])));
+const f7 = register('fig7', fig7);
+tableView(f7, ['Month forecast', 'Actual (%)', 'Persistence (%)', 'Fuel model (%)'], D.bt3.dates.map((m, i) => [m, D.bt3.actual[i].toFixed(2), D.bt3.persist[i].toFixed(2), D.bt3.fuel[i].toFixed(2)]));
+const f8 = register('fig8', fig8);
+tableView(f8, ['Month', 'Actual (%)', 'Forecast (%)', '80% low', '80% high'],
+  D.fwd.hist_months.map((m, i) => [m, D.fwd.hist[i].toFixed(2), '', '', '']).concat(D.fwd.fc.map(f => [f.month, '', f.point.toFixed(2), f.lo80.toFixed(2), f.hi80.toFixed(2)])));
+const f9 = register('fig9', fig9);
+tableView(f9, ['State', 'Region', 'Median income growth (%/yr)', 'Inflation (%/yr)', 'Real growth (%/yr)', 'Median income 2012 (RM)', 'Median income 2024 (RM)'],
+  D.states.map(r => [r.state, r.region, r.income.toFixed(2), r.infl.toFixed(2), r.real.toFixed(2), Math.round(r.m2012).toLocaleString('en-US'), Math.round(r.m2024).toLocaleString('en-US')]));
+
+/* issues table (rendered from the pipeline's own cleaning log) */
+(() => {
+  const t = document.getElementById('issues'), hd = H('tr', {}, H('thead', {}, t));
+  ['Table', 'What I found', 'What I did', 'Rows'].forEach(c => H('th', { scope: 'col' }, hd, c));
+  const bd = H('tbody', {}, t);
+  D.issues.forEach(r => { const tr = H('tr', {}, bd); H('td', {}, tr, r.table); H('td', {}, tr, r.issue); H('td', {}, tr, r.action); H('td', { class: 'num' }, tr, r.rows == null ? '' : r.rows.toLocaleString('en-US')); });
+})();
+/* sources list */
+(() => { const ul = document.getElementById('sources'); D.sources.forEach(s => { const li = H('li', {}, ul); const a = H('a', { href: s.url }, li, s.id); H('span', {}, li, ' · ' + s.publisher + ' · ' + s.what + ' · data as of ' + s.asof + ' · ' + s.rows.toLocaleString('en-US') + ' rows'); }); })();
+
+/* active nav link */
+(() => {
+  const links = [...document.querySelectorAll('nav.top a')], map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { links.forEach(l => l.classList.remove('on')); const a = map.get(e.target.id); if (a) a.classList.add('on'); } }), { rootMargin: '-45% 0px -50% 0px' });
+  map.forEach((a, id) => { const s = document.getElementById(id); if (s) io.observe(s); });
+})();
+})();
+</script>
+</body>
+</html>

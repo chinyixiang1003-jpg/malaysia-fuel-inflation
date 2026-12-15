@@ -1,0 +1,47 @@
+{
+  "cpi_headline": {
+    "rows": 7868,
+    "data_as_of": "2026-10",
+    "source": [
+      "DOSM"
+    ],
+    "frequency": "MONTHLY",
+    "downloaded": "2026-12-15"
+  },
+  "cpi_core": {
+    "rows": 1484,
+    "data_as_of": "2026-10",
+    "source": [
+      "DOSM"
+    ],
+    "frequency": "MONTHLY",
+    "downloaded": "2026-12-15"
+  },
+  "cpi_state": {
+    "rows": 45248,
+    "data_as_of": "2026-10",
+    "source": [
+      "DOSM"
+    ],
+    "frequency": "MONTHLY",
+    "downloaded": "2026-12-15"
+  },
+  "fuelprice": {
+    "rows": 981,
+    "data_as_of": "2026-12-10 00:01",
+    "source": [
+      "MOF"
+    ],
+    "frequency": "WEEKLY",
+    "downloaded": "2026-12-15"
+  },
+  "hh_income_state": {
+    "rows": 319,
+    "data_as_of": "2024",
+    "source": [
+      "DOSM"
+    ],
+    "frequency": "YEARLY",
+    "downloaded": "2026-12-15"
+  }
+}
